@@ -25,7 +25,7 @@ jobs:
           [[ "$PACKAGE_FILENAME" =~ ^[A-Za-z0-9@._+:-]+\.pkg\.tar\.zst$ ]]
       - name: Purge package and signature URLs
         # yamllint disable-line rule:line-length
-        uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@959c3945ed9a26f2728c77683a8d42b1d51b5347 # 20261201.0
+        uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
           zone-id: ${{ vars.CLOUDFLARE_ZONE_ID }}
           api-token: ${{ secrets.CLOUDFLARE_CACHE_PURGE_TOKEN }}

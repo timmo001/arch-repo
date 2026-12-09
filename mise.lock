@@ -179,10 +179,10 @@ backend = "npm:markdownlint-cli2"
 specifiers = ["0.24.2"]
 
 [[tools."npm:pnpm"]]
-version = "12.26.0"
-aube = { path = ".mise/locks/npm-pnpm/12.26.0", digest = "sha256:7be1eac0179874c1306bc0c02df97252cc0527278b776ae99fbdb1f1c7dc2f9d" }
+version = "12.28.0"
+aube = { path = ".mise/locks/npm-pnpm/12.28.0", digest = "sha256:2df3e2d796b8782a26cc8e4c38d807988f8e69c8d365b6b0ce79050d31e5844e" }
 backend = "npm:pnpm"
-specifiers = ["12.26.0"]
+specifiers = ["12.28.0"]
 
 [tools."npm:pnpm".provenance]
 repository = "github.com/pnpm/pnpm"

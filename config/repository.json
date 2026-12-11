@@ -6,5 +6,15 @@
   "architectures": ["x86_64"],
   "retainedVersions": 2,
   "publicDevelopmentUrl": false,
-  "storageClass": "Standard"
+  "storageClass": "Standard",
+  "formats": {
+    "arch": { "path": "x86_64" },
+    "rpm": { "path": "rpm", "architecture": "x86_64" },
+    "deb": {
+      "path": "apt",
+      "suite": "stable",
+      "component": "main",
+      "architecture": "amd64"
+    }
+  }
 }

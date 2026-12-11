@@ -23,6 +23,13 @@
             "items": { "enum": ["x86_64"] },
             "minItems": 1,
             "uniqueItems": true
+          },
+          "formats": {
+            "description": "Package formats this identity is published in; arch when absent",
+            "type": "array",
+            "items": { "enum": ["arch", "deb", "rpm"] },
+            "minItems": 1,
+            "uniqueItems": true
           }
         }
       }

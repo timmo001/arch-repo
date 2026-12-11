@@ -122,7 +122,9 @@ jobs:
             if [[ "$member" == provenance.json ]]; then
               [[ "$provenance_found" == false ]] || exit 1
               provenance_found=true
-            elif [[ "$member" =~ ^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$ ]]; then
+            elif [[ "$member" =~ ^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$ ||
+              "$member" =~ ^[A-Za-z0-9._+~-]+_[A-Za-z0-9._+~-]+_(amd64|all)\.deb$ ||
+              "$member" =~ ^[A-Za-z0-9._+~^-]+\.(x86_64|noarch)\.rpm$ ]]; then
               [[ -z "$package_name" ]] || exit 1
               package_name="$member"
             else
@@ -152,13 +154,30 @@ jobs:
             echo "Candidate envelope did not extract to the validated files" >&2
             exit 1
           }
+          # Candidates without a format are Arch packages, as before formats
+          format="$(jq -r '.format // "arch"' candidate/provenance.json)"
+          case "$format" in
+            arch) extension='.pkg.tar.zst' ;;
+            deb) extension='.deb' ;;
+            rpm) extension='.rpm' ;;
+            *)
+              echo "Unknown candidate format: $format" >&2
+              exit 1
+              ;;
+          esac
+          [[ "$package_name" == *"$extension" ]] || {
+            echo "Candidate file does not match its $format format" >&2
+            exit 1
+          }
           jq -e \
             --slurpfile config config/packages.json \
             --arg artifact "$package_name" \
+            --arg format "$format" \
             --arg repository "${{ steps.contract.outputs.source_repository }}" \
             --arg sha "${{ steps.contract.outputs.source_sha }}" \
             '.artifact == $artifact and
               ($config[0].packages[.package].repository == $repository) and
+              (($config[0].packages[.package].formats // ["arch"]) | index($format)) != null and
               .source_repository == $repository and
               .source_sha == $sha' \
             candidate/provenance.json >/dev/null
@@ -166,10 +185,14 @@ jobs:
           cp -- "candidate/$package_name" candidate-packages/
           {
             echo "file=$package_name"
+            echo "format=$format"
             echo "package=$(jq -r .package candidate/provenance.json)"
+            echo "path=$(jq -r --arg format "$format" '.formats[$format].path' config/repository.json)"
           } >> "$GITHUB_OUTPUT"
+      # The deployment action only knows Arch environments and URLs so far
       - name: Start source deployment
         id: deployment
+        if: steps.candidate.outputs.format == 'arch'
         continue-on-error: true
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/arch-source-deployment@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
@@ -182,6 +205,7 @@ jobs:
           packageName: ${{ steps.candidate.outputs.package }}
           packageFile: ${{ steps.candidate.outputs.file }}
       - name: Download current repository state
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -194,6 +218,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Prepare signed repository state
+        if: steps.candidate.outputs.format == 'arch'
         env:
           ARCH_REPO_SIGNING_KEY: ${{ github.workspace }}/.work/signing-key.asc
           ARCH_REPO_SIGNING_PASSPHRASE: ${{ secrets.ARCH_REPO_SIGNING_PASSPHRASE }}
@@ -229,6 +254,7 @@ jobs:
       # object, and "exclude *" alone matches none
       - name: Select package objects to upload and prune
         id: objects
+        if: steps.candidate.outputs.format == 'arch'
         run: |
           shopt -s nullglob
           {
@@ -249,6 +275,7 @@ jobs:
             echo EOF
           } >> "$GITHUB_OUTPUT"
       - name: Upload immutable packages first
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -263,6 +290,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload recovery manifests
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -277,6 +305,7 @@ jobs:
           bucket: ${{ secrets.R2_BUCKET }}
       # One step per file keeps the database last, after what it lists
       - name: Upload timmo.files.tar.zst
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -289,6 +318,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.files
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -301,6 +331,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.db.tar.zst
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -313,6 +344,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.db
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -325,6 +357,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Purge mutable repository URLs
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -340,8 +373,10 @@ jobs:
             https://packages.timmo.dev/x86_64/recovery/previous.json
             https://packages.timmo.dev/x86_64/recovery/previous.json.sig
       - name: Verify public repository
+        if: steps.candidate.outputs.format == 'arch'
         run: bash scripts/health-check.sh
       - name: Prune superseded package objects
+        if: steps.candidate.outputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -349,6 +384,172 @@ jobs:
           recursive: "true"
           remote-path: x86_64/
           filters: ${{ steps.objects.outputs.prune }}
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      # RPM and APT: the format's script writes its upload plan into
+      # output/.publish, and these steps follow it in order: new immutable
+      # objects, recovery manifests, package indexes, then the signed index
+      - name: Download current package repository state
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: sync
+          direction: down
+          local-path: state/
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Prepare signed package repository
+        if: steps.candidate.outputs.format != 'arch'
+        env:
+          ARCH_REPO_SIGNING_KEY: ${{ github.workspace }}/.work/signing-key.asc
+          ARCH_REPO_SIGNING_PASSPHRASE: ${{ secrets.ARCH_REPO_SIGNING_PASSPHRASE }}
+          ARCH_REPO_SOURCE_SHA: ${{ steps.contract.outputs.source_sha }}
+          FORMAT: ${{ steps.candidate.outputs.format }}
+          SIGNING_KEY: ${{ secrets.ARCH_REPO_SIGNING_KEY }}
+        run: |
+          case "$FORMAT" in
+            rpm)
+              image=fedora:latest
+              install='dnf -y -q install createrepo_c gnupg2 jq rpm-sign'
+              ;;
+            deb)
+              image=debian:stable
+              install='apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y apt-utils gnupg jq'
+              ;;
+          esac
+          mkdir -p .work state
+          printf '%s\n' "$SIGNING_KEY" > "$ARCH_REPO_SIGNING_KEY"
+          chmod 0600 "$ARCH_REPO_SIGNING_KEY"
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/repository" \
+            --workdir /repository \
+            --env ARCH_REPO_CANDIDATE_DIR=/repository/candidate-packages \
+            --env ARCH_REPO_STATE_DIR=/repository/state \
+            --env ARCH_REPO_OUTPUT_DIR=/repository/output \
+            --env ARCH_REPO_SOURCE_SHA \
+            --env ARCH_REPO_SIGNING_PASSPHRASE \
+            --env ARCH_REPO_SIGNING_KEY=/repository/.work/signing-key.asc \
+            --env GITHUB_RUN_ID \
+            "$image" \
+            bash -euo pipefail -c "$install"'
+              bash scripts/publish-'"$FORMAT"'.sh
+              chown -R '"$(id -u):$(id -g)"' output
+            '
+          rm -f "$ARCH_REPO_SIGNING_KEY"
+      - name: Read upload plan
+        id: plan
+        if: steps.candidate.outputs.format != 'arch'
+        env:
+          ROOT_PATH: ${{ steps.candidate.outputs.path }}
+        run: |
+          # Object keys have no glob characters, so each include matches one
+          # object, and "exclude *" alone matches none
+          filters() {
+            echo 'exclude *'
+            while IFS= read -r key; do
+              echo "include $key"
+            done < "output/.publish/$1"
+          }
+          hostname="$(jq -r .hostname config/repository.json)"
+          {
+            for group in immutable recovery metadata index prune; do
+              echo "$group<<EOF"
+              filters "$group"
+              echo EOF
+            done
+            echo 'purge<<EOF'
+            cat output/.publish/recovery output/.publish/metadata output/.publish/index \
+              | sed "s|^|https://$hostname/$ROOT_PATH/|"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload new immutable objects first
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          filters: ${{ steps.plan.outputs.immutable }}
+          cache-control: public, max-age=31536000, immutable
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload package recovery manifests
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          filters: ${{ steps.plan.outputs.recovery }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload package indexes
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          filters: ${{ steps.plan.outputs.metadata }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload signed repository index last
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          filters: ${{ steps.plan.outputs.index }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Purge mutable package repository URLs
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          zone-id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_CACHE_PURGE_TOKEN }}
+          files: ${{ steps.plan.outputs.purge }}
+      - name: Verify public package repository
+        if: steps.candidate.outputs.format != 'arch'
+        env:
+          FORMAT: ${{ steps.candidate.outputs.format }}
+        run: bash scripts/health-check-packages.sh "$FORMAT"
+      - name: Prune superseded package repository objects
+        if: steps.candidate.outputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: rm
+          recursive: "true"
+          remote-path: ${{ steps.candidate.outputs.path }}/
+          filters: ${{ steps.plan.outputs.prune }}
           account-id: ${{ secrets.R2_ACCOUNT_ID }}
           access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}

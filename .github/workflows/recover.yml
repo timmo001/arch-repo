@@ -13,6 +13,15 @@ on:
         options:
           - previous
           - current
+      format:
+        description: Repository format to recover
+        required: true
+        default: arch
+        type: choice
+        options:
+          - arch
+          - rpm
+          - deb
 
 permissions:
   contents: read
@@ -24,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Download repository state
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -36,6 +46,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Prepare signed recovery state
+        if: inputs.format == 'arch'
         env:
           ARCH_REPO_SIGNING_KEY: ${{ github.workspace }}/.work/signing-key.asc
           ARCH_REPO_SIGNING_PASSPHRASE: ${{ secrets.ARCH_REPO_SIGNING_PASSPHRASE }}
@@ -63,6 +74,7 @@ jobs:
             '
           rm -f "$ARCH_REPO_SIGNING_KEY"
       - name: Upload verified package objects
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -80,6 +92,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload current recovery manifest
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -98,6 +111,7 @@ jobs:
           bucket: ${{ secrets.R2_BUCKET }}
       # One step per file keeps the database last, after what it lists
       - name: Upload timmo.files.tar.zst
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -110,6 +124,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.files
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -122,6 +137,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.db.tar.zst
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -134,6 +150,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Upload timmo.db
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -146,6 +163,7 @@ jobs:
           secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           bucket: ${{ secrets.R2_BUCKET }}
       - name: Purge mutable repository URLs
+        if: inputs.format == 'arch'
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
         with:
@@ -159,4 +177,166 @@ jobs:
             https://packages.timmo.dev/x86_64/recovery/current.json
             https://packages.timmo.dev/x86_64/recovery/current.json.sig
       - name: Verify public repository
+        if: inputs.format == 'arch'
         run: bash scripts/health-check.sh
+      # RPM and APT recovery follows the upload plan the format's script
+      # writes, like a publish, and never prunes recovery material
+      - name: Read package repository path
+        id: format
+        if: inputs.format != 'arch'
+        env:
+          FORMAT: ${{ inputs.format }}
+        run: |
+          echo "path=$(jq -r --arg format "$FORMAT" '.formats[$format].path' config/repository.json)" \
+            >> "$GITHUB_OUTPUT"
+      - name: Download package repository state
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: sync
+          direction: down
+          local-path: state/
+          remote-path: ${{ steps.format.outputs.path }}/
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Prepare signed package recovery
+        if: inputs.format != 'arch'
+        env:
+          ARCH_REPO_SIGNING_KEY: ${{ github.workspace }}/.work/signing-key.asc
+          ARCH_REPO_SIGNING_PASSPHRASE: ${{ secrets.ARCH_REPO_SIGNING_PASSPHRASE }}
+          FORMAT: ${{ inputs.format }}
+          MANIFEST: ${{ inputs.manifest }}
+          SIGNING_KEY: ${{ secrets.ARCH_REPO_SIGNING_KEY }}
+        run: |
+          case "$FORMAT" in
+            rpm)
+              image=fedora:latest
+              install='dnf -y -q install createrepo_c gnupg2 jq rpm-sign'
+              ;;
+            deb)
+              image=debian:stable
+              install='apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y apt-utils gnupg jq'
+              ;;
+          esac
+          mkdir -p .work state
+          printf '%s\n' "$SIGNING_KEY" > "$ARCH_REPO_SIGNING_KEY"
+          chmod 0600 "$ARCH_REPO_SIGNING_KEY"
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/repository" \
+            --workdir /repository \
+            --env ARCH_REPO_CANDIDATE_DIR=/repository/candidate-packages \
+            --env ARCH_REPO_STATE_DIR=/repository/state \
+            --env ARCH_REPO_OUTPUT_DIR=/repository/output \
+            --env ARCH_REPO_SIGNING_PASSPHRASE \
+            --env ARCH_REPO_SIGNING_KEY=/repository/.work/signing-key.asc \
+            --env GITHUB_RUN_ID \
+            --env FORMAT \
+            --env MANIFEST \
+            "$image" \
+            bash -euo pipefail -c "$install"'
+              bash scripts/recover.sh "$MANIFEST" "$FORMAT"
+              chown -R '"$(id -u):$(id -g)"' output
+            '
+          rm -f "$ARCH_REPO_SIGNING_KEY"
+      - name: Read upload plan
+        id: plan
+        if: inputs.format != 'arch'
+        env:
+          ROOT_PATH: ${{ steps.format.outputs.path }}
+        run: |
+          # Object keys have no glob characters, so each include matches one
+          # object, and "exclude *" alone matches none
+          filters() {
+            echo 'exclude *'
+            while IFS= read -r key; do
+              echo "include $key"
+            done < "output/.publish/$1"
+          }
+          hostname="$(jq -r .hostname config/repository.json)"
+          {
+            for group in immutable recovery metadata index; do
+              echo "$group<<EOF"
+              filters "$group"
+              echo EOF
+            done
+            echo 'purge<<EOF'
+            cat output/.publish/recovery output/.publish/metadata output/.publish/index \
+              | sed "s|^|https://$hostname/$ROOT_PATH/|"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload verified package repository objects
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.format.outputs.path }}/
+          filters: ${{ steps.plan.outputs.immutable }}
+          cache-control: public, max-age=31536000, immutable
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload package recovery manifest
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.format.outputs.path }}/
+          filters: ${{ steps.plan.outputs.recovery }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload package indexes
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.format.outputs.path }}/
+          filters: ${{ steps.plan.outputs.metadata }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Upload signed repository index last
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/r2-objects@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          command: cp
+          recursive: "true"
+          local-path: output/
+          remote-path: ${{ steps.format.outputs.path }}/
+          filters: ${{ steps.plan.outputs.index }}
+          cache-control: public, max-age=60, s-maxage=300, must-revalidate
+          account-id: ${{ secrets.R2_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          bucket: ${{ secrets.R2_BUCKET }}
+      - name: Purge mutable package repository URLs
+        if: inputs.format != 'arch'
+        # yamllint disable-line rule:line-length
+        uses: timmo001/workflows/.github/actions/cloudflare-purge-cache@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+        with:
+          zone-id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_CACHE_PURGE_TOKEN }}
+          files: ${{ steps.plan.outputs.purge }}
+      - name: Verify public package repository
+        if: inputs.format != 'arch'
+        env:
+          FORMAT: ${{ inputs.format }}
+        run: bash scripts/health-check-packages.sh "$FORMAT"

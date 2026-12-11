@@ -17,3 +17,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check public repository
         run: bash scripts/health-check.sh
+      # A format is live once a package is allowlisted for it
+      - name: Check public package repositories
+        run: |
+          for format in rpm deb; do
+            if jq -e --arg format "$format" \
+              'any(.packages[]; (.formats // ["arch"]) | index($format))' \
+              config/packages.json >/dev/null; then
+              bash scripts/health-check-packages.sh "$format"
+            fi
+          done

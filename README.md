@@ -32,6 +32,32 @@ pacman -Syu
 
 These are unofficial packages and are not supported by Arch Linux.
 
+## Fedora and other RPM distributions
+
+Packages allowlisted for RPM are also published, signed with the same key, to
+`packages.timmo.dev/rpm`. DNF checks both the packages and the repository
+metadata against the key:
+
+```bash
+sudo curl -fsSL -o /etc/yum.repos.d/timmo.repo https://packages.timmo.dev/rpm/timmo.repo
+sudo dnf install <package>
+```
+
+The key is ed25519, which RHEL 8's rpm can't check.
+
+## Debian, Ubuntu and other APT distributions
+
+Packages allowlisted for APT are published to `packages.timmo.dev/apt`, in a
+single `stable` suite. APT checks them through the signed `InRelease`:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/timmo.asc https://packages.timmo.dev/timmo-arch-repo.asc
+sudo curl -fsSL -o /etc/apt/sources.list.d/timmo.sources https://packages.timmo.dev/apt/timmo.sources
+sudo apt update
+sudo apt install <package>
+```
+
 ## Operations
 
 - [Bootstrap](docs/bootstrap.md)

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Recovery manifest of the RPM or APT repository",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "repository",
+    "format",
+    "architecture",
+    "generatedAt",
+    "signingFingerprint",
+    "packages"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "repository": { "const": "timmo" },
+    "format": { "enum": ["rpm", "deb"] },
+    "architecture": { "enum": ["x86_64", "amd64"] },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "workflowRun": { "type": ["string", "null"] },
+    "signingFingerprint": { "pattern": "^[A-F0-9]{40}$" },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "arch",
+          "filename",
+          "sha256",
+          "active",
+          "sourceRepository",
+          "sourceSha"
+        ],
+        "properties": {
+          "name": { "pattern": "^[a-z0-9@_+][a-z0-9@._+-]*$" },
+          "version": { "type": "string", "minLength": 1 },
+          "arch": { "enum": ["x86_64", "noarch", "amd64", "all"] },
+          "filename": {
+            "description": "Path of the package in the format's tree",
+            "pattern": "^[A-Za-z0-9._+@/~^-]+$"
+          },
+          "sha256": { "pattern": "^[a-f0-9]{64}$" },
+          "active": { "type": "boolean" },
+          "sourceRepository": { "pattern": "^timmo001/[A-Za-z0-9._-]+$" },
+          "sourceSha": { "pattern": "^[a-f0-9]{40}$" }
+        }
+      }
+    }
+  }
+}

@@ -2,8 +2,8 @@
 
 ## Scope
 
-- This repository owns the public `timmo` pacman repository served from `packages.timmo.dev`.
-- Package identities and source repositories are allowlisted in `config/packages.json`.
+- This repository owns the public `timmo` pacman repository served from `packages.timmo.dev`, and the signed RPM and APT repositories under its `rpm/` and `apt/` paths.
+- Package identities, source repositories and formats are allowlisted in `config/packages.json`; a package without `formats` is Arch only.
 - Built packages and repository databases belong in R2, not Git.
 
 ## Safety

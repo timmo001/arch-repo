@@ -1,9 +1,10 @@
-# Timmo Arch Repository
+# Timmo Packages
 
-Public Arch Linux binary packages for projects maintained under `timmo001`.
-The repository overlays the same package names maintained through AUR, so
-`-git`, `-bin`, and un-suffixed channels keep their existing meaning. AUR
-remains an independent source-build fallback.
+Public Arch Linux, Fedora and Debian packages for projects maintained under
+`timmo001`, served from `packages.timmo.dev`. The Arch repository overlays the
+same package names maintained through AUR, so `-git`, `-bin`, and un-suffixed
+channels keep their existing meaning. AUR remains an independent source-build
+fallback.
 
 ## Client configuration
 

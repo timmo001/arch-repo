@@ -1,4 +1,4 @@
-# Arch Repository Guidance
+# Packages Repository Guidance
 
 ## Scope
 

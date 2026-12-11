@@ -1,5 +1,5 @@
 {
-  "name": "@timmo001/arch-repo",
+  "name": "@timmo001/packages",
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "engines": {

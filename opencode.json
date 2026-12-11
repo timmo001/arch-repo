@@ -3,12 +3,12 @@
   "permissions": [
     {
       "action": "gh.write *",
-      "resource": "gh_* timmo001/arch-repo*",
+      "resource": "gh_* timmo001/packages*",
       "effect": "allow"
     },
     {
       "action": "gh.write *",
-      "resource": "gh_*delete* timmo001/arch-repo*",
+      "resource": "gh_*delete* timmo001/packages*",
       "effect": "ask"
     }
   ]

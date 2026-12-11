@@ -6,7 +6,7 @@ Publication validates the candidate, signs packages, reconstructs the database, 
 
 The central workflow serialises publication by waiting for every lower run ID. A concurrency group alone is insufficient because GitHub retains only one pending run.
 
-Each publication is also recorded as a deployment on the source repository at the published commit through the `arch-source-deployment` action in `timmo001/workflows`, linking back to the publish run and, on success, to the package file. Each package gets its own environment, `arch-git/<package>` for `-git` packages and `arch-bin/<package>` for everything else, so a new publish only supersedes earlier deployments of the same package. This uses `SOURCE_ARTIFACT_TOKEN`, which needs Deployments read and write access alongside Actions read on every allowlisted source repository. Deployment recording is best effort and never blocks publication. RPM and APT publications aren't recorded yet.
+Each publication is also recorded as a deployment on the source repository at the published commit through the `arch-source-deployment` action in `timmo001/workflows`, linking back to the publish run and, on success, to the package file. Each package gets its own environment, `arch-git/<package>` for `-git` packages and `arch-bin/<package>` for everything else, so a new publish only supersedes earlier deployments of the same package. This uses `SOURCE_ARTIFACT_TOKEN`, which needs Deployments read and write access alongside Actions read on every allowlisted source repository. Deployment recording is best effort and never blocks publication. RPM and APT publications use `deb/<package>` and `rpm/<package>` environments.
 
 ## RPM and APT
 

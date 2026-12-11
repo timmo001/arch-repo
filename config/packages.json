@@ -63,7 +63,8 @@
     },
     "system-bridge": {
       "repository": "timmo001/system-bridge",
-      "architectures": ["x86_64"]
+      "architectures": ["x86_64"],
+      "formats": ["arch", "deb", "rpm"]
     },
     "system-bridge-git": {
       "repository": "timmo001/system-bridge",

@@ -189,10 +189,8 @@ jobs:
             echo "package=$(jq -r .package candidate/provenance.json)"
             echo "path=$(jq -r --arg format "$format" '.formats[$format].path' config/repository.json)"
           } >> "$GITHUB_OUTPUT"
-      # The deployment action only knows Arch environments and URLs so far
       - name: Start source deployment
         id: deployment
-        if: steps.candidate.outputs.format == 'arch'
         continue-on-error: true
         # yamllint disable-line rule:line-length
         uses: timmo001/workflows/.github/actions/arch-source-deployment@95b27068f7fb522e9cf6055f2edb0a21e74b918c # 20261211.0
@@ -203,6 +201,7 @@ jobs:
           sourceRepository: ${{ steps.contract.outputs.source_repository }}
           sourceSha: ${{ steps.contract.outputs.source_sha }}
           packageName: ${{ steps.candidate.outputs.package }}
+          format: ${{ steps.candidate.outputs.format }}
           packageFile: ${{ steps.candidate.outputs.file }}
       - name: Download current repository state
         if: steps.candidate.outputs.format == 'arch'
